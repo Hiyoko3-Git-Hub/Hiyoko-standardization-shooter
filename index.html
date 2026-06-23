@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <title>ひよこ標準化シューティング</title>
+<!-- mobile-controls-separated v3 -->
 <style>
   :root{
     --ink:#36224f;
@@ -104,25 +105,19 @@
   }
   button:active{transform:translateY(2px);box-shadow:0 3px 0 rgba(54,34,79,.18)}
   .mobile{
-    position:absolute;
-    inset:0;
     display:none;
-    pointer-events:none;
-    z-index:50;
   }
   .stick{
     width:96px;height:96px;border-radius:50%;
     border:2px solid rgba(54,34,79,.18);
     background:rgba(255,255,255,.72);
     box-shadow:inset 0 0 0 10px rgba(255,102,216,.10), 0 8px 22px rgba(54,34,79,.18);
-    position:fixed;
-    left:18px;
-    bottom:calc(env(safe-area-inset-bottom) + 24px);
+    position:relative;
     pointer-events:auto;
-    z-index:80;
     touch-action:none;
     -webkit-user-select:none;
     user-select:none;
+    flex:0 0 auto;
   }
   .stick::after{
     content:"MOVE";
@@ -137,33 +132,66 @@
     font-weight:900;
   }
   .fire{
-    width:74px;height:74px;border-radius:50%;
+    width:82px;height:82px;border-radius:50%;
     display:grid;place-items:center;
-    background:rgba(255,102,216,.82);
+    background:rgba(255,102,216,.84);
     border:2px solid rgba(255,255,255,.92);
     color:#fff;
     font-size:30px;
     font-weight:900;
-    position:fixed;
-    right:18px;
-    bottom:calc(env(safe-area-inset-bottom) + 28px);
+    position:relative;
     pointer-events:auto;
-    z-index:80;
     touch-action:none;
     -webkit-user-select:none;
     user-select:none;
     box-shadow:0 8px 22px rgba(54,34,79,.18);
+    flex:0 0 auto;
   }
   @media (pointer:coarse){
     body{touch-action:manipulation; overscroll-behavior:none;}
-    .mobile{display:block}
+    .wrap{padding:8px;}
+    header{margin-bottom:6px;}
+    h1{font-size:clamp(18px,6vw,26px);}
+    .badge{font-size:12px;padding:3px 8px;}
+    .panel{padding:8px;border-radius:18px;}
+    canvas{border-radius:14px;}
+    .mobile{
+      display:flex;
+      position:relative;
+      z-index:5;
+      margin:10px 0 4px;
+      padding:10px 26px;
+      min-height:112px;
+      align-items:center;
+      justify-content:space-between;
+      gap:28px;
+      pointer-events:auto;
+      border-radius:20px;
+      background:rgba(255,255,255,.58);
+      border:2px solid rgba(255,102,216,.20);
+      box-shadow:inset 0 0 0 1px rgba(255,255,255,.55);
+    }
+    .mobile::before{
+      content:"操作パネル";
+      position:absolute;
+      left:50%;
+      top:8px;
+      transform:translateX(-50%);
+      color:#7b2cff;
+      font-size:12px;
+      font-weight:900;
+      opacity:.75;
+      pointer-events:none;
+    }
     .help{display:none}
-    .hud{grid-template-columns:1fr; place-items:center;}
+    .hud{grid-template-columns:1fr; place-items:center; margin-top:6px;}
     .btns{justify-content:center}
   }
-  @media (pointer:coarse) and (max-height:760px){
-    .stick{bottom:calc(env(safe-area-inset-bottom) + 84px);}
-    .fire{bottom:calc(env(safe-area-inset-bottom) + 88px);}
+  @media (pointer:coarse) and (max-width:430px){
+    .mobile{min-height:104px;padding:9px 22px;}
+    .stick{width:86px;height:86px;}
+    .stick::after{inset:24px;font-size:10px;}
+    .fire{width:76px;height:76px;}
   }
 </style>
 </head>
@@ -187,7 +215,7 @@
 
     <div class="hud">
       <div class="help">
-        操作：矢印/WASDで移動、Spaceでショット。スマホは左下スティック＋右下ボタン。<br>
+        操作：矢印/WASDで移動、Spaceでショット。スマホは下の操作パネル、または画面左ドラッグ＋右タップ。<br>
         流行語アイテム・アジフライ・ババロアプリン・モダン焼き・松屋の牛丼・牛さんを取ると強化！
       </div>
       <div class="btns">
