@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <title>ひよこ標準化シューティング</title>
-<!-- mobile-controls-separated v3 / public-safe-wording v4 -->
+<!-- mobile-controls-separated v3 / public-safe-wording v4 / hard-mode v5 -->
 <style>
   :root{
     --ink:#36224f;
@@ -104,6 +104,19 @@
     box-shadow:0 5px 0 rgba(54,34,79,.18);
   }
   button:active{transform:translateY(2px);box-shadow:0 3px 0 rgba(54,34,79,.18)}
+  .modeBtn{
+    background:linear-gradient(135deg,#9aa7ff,#77e6ff);
+  }
+  .modeBtn.active{
+    outline:3px solid rgba(255,255,255,.95);
+    box-shadow:0 5px 0 rgba(54,34,79,.18), 0 0 0 4px rgba(255,102,216,.26);
+  }
+  #hardBtn.active{
+    background:linear-gradient(135deg,#ff4d68,#6b38ff);
+  }
+  #normalBtn.active{
+    background:linear-gradient(135deg,#58cfff,#7c5cff);
+  }
   .mobile{
     display:none;
   }
@@ -219,6 +232,8 @@
         流行語アイテム・アジフライ・ババロアプリン・モダン焼き・牛丼・牛さんを取ると強化！
       </div>
       <div class="btns">
+        <button class="modeBtn active" id="normalBtn" type="button">ノーマル</button>
+        <button class="modeBtn" id="hardBtn" type="button">ハード</button>
         <button id="startBtn">スタート / リスタート</button>
         <button id="pauseBtn">一時停止</button>
       </div>
@@ -235,6 +250,8 @@
   const W = canvas.width, H = canvas.height;
   const startBtn = document.getElementById("startBtn");
   const pauseBtn = document.getElementById("pauseBtn");
+  const normalBtn = document.getElementById("normalBtn");
+  const hardBtn = document.getElementById("hardBtn");
   const bestBadge = document.getElementById("bestBadge");
 
   const TERMS = [
@@ -245,6 +262,93 @@
     "青天井","ノールックパス","強気すぎる見積り","LTOテープ","稼働延伸",
     "セキュリティ事故","そーい！そーい！","クラウド経験の壁","5部作","匂わせ","パイ"
   ];
+
+  const MODES = {
+    normal: {
+      label:"NORMAL",
+      labelJa:"ノーマル",
+      bestKey:"hiyoko_shooter_best_normal",
+      legacyBestKey:"hiyoko_shooter_best",
+      playerHp:100,
+      enemyHp:1,
+      enemySpeed:1,
+      enemyIntervalMul:1,
+      enemyMinInterval:24,
+      enemyBulletSpeed:1,
+      shootCdMul:1,
+      damageMul:1,
+      bossHp:1,
+      bossSpeed:1,
+      bossInterval:980,
+      itemInterval:440,
+      scoreMul:1,
+      scrollMul:1,
+      hard:false
+    },
+    hard: {
+      label:"HARD",
+      labelJa:"ハード",
+      bestKey:"hiyoko_shooter_best_hard",
+      playerHp:85,
+      enemyHp:1.28,
+      enemySpeed:1.22,
+      enemyIntervalMul:.72,
+      enemyMinInterval:17,
+      enemyBulletSpeed:1.22,
+      shootCdMul:.70,
+      damageMul:1.35,
+      bossHp:1.35,
+      bossSpeed:1.18,
+      bossInterval:820,
+      itemInterval:500,
+      scoreMul:1.12,
+      scrollMul:1.18,
+      hard:true
+    }
+  };
+
+  let selectedMode = "normal";
+
+  function bestForMode(mode){
+    const cfg = MODES[mode] || MODES.normal;
+    const current = Number(localStorage.getItem(cfg.bestKey) || 0);
+    const legacy = cfg.legacyBestKey ? Number(localStorage.getItem(cfg.legacyBestKey) || 0) : 0;
+    return Math.max(current, legacy);
+  }
+
+  function modeCfg(){
+    return MODES[state.mode] || MODES.normal;
+  }
+
+  function visualMode(){
+    return state.running ? state.mode : selectedMode;
+  }
+
+  function updateBestBadge(){
+    const cfg = MODES[selectedMode] || MODES.normal;
+    bestBadge.textContent = `${cfg.label} BEST ${bestForMode(selectedMode)}`;
+  }
+
+  function updateModeButtons(){
+    normalBtn.classList.toggle("active", selectedMode === "normal");
+    hardBtn.classList.toggle("active", selectedMode === "hard");
+  }
+
+  function setMode(mode){
+    selectedMode = mode;
+    updateModeButtons();
+    updateBestBadge();
+    if(!state.running || state.over){
+      state.mode = selectedMode;
+      state.best = bestForMode(selectedMode);
+      state.message = mode === "hard" ? "ハードモード：障害多め、視界も少し不穏です！" : "ノーマルモード：標準化、前へ進みます！";
+      state.messageTimer = 999;
+      draw();
+    }else{
+      state.message = "モード変更は次回リスタートから反映されます";
+      state.messageTimer = 110;
+    }
+  }
 
   const ENEMY_LABELS = [
     "バグ","障害","文字化け","EUC不可","転入処理不可","消込未整備","帳票ズレ",
@@ -266,7 +370,8 @@
     t:0,
     score:0,
     level:1,
-    best:Number(localStorage.getItem("hiyoko_shooter_best") || 0),
+    mode:"normal",
+    best:bestForMode("normal"),
     scroll:0,
     shake:0,
     message:"スペースキーかスタートで開始",
@@ -283,7 +388,8 @@
     combo:0,
     comboTimer:0,
   };
-  bestBadge.textContent = "BEST " + state.best;
+  updateModeButtons();
+  updateBestBadge();
 
   const player = {
     x:105,y:H/2,
@@ -307,17 +413,22 @@
   function chance(p){return Math.random()<p}
 
   function reset(){
+    state.mode = selectedMode;
+    const cfg = modeCfg();
+    state.best = bestForMode(state.mode);
+    updateBestBadge();
     state.running=true;
     state.paused=false;
     state.over=false;
+    pauseBtn.textContent="一時停止";
     state.t=0; state.score=0; state.level=1; state.scroll=0; state.shake=0;
-    state.message="標準化、前へ進みます！";
-    state.messageTimer=120;
+    state.message = cfg.hard ? "ハードモード開始：バグも障害も強気です！" : "標準化、前へ進みます！";
+    state.messageTimer=140;
     state.particles.length=0; state.bullets.length=0; state.enemyBullets.length=0;
     state.enemies.length=0; state.items.length=0; state.floatText.length=0;
     state.boss=null; state.combo=0; state.comboTimer=0;
     Object.assign(player,{
-      x:105,y:H/2,r:24,hp:100,maxHp:100,speed:4.6,fireCd:0,
+      x:105,y:H/2,r:24,hp:cfg.playerHp,maxHp:cfg.playerHp,speed:4.6,fireCd:0,
       power:1,rapid:0,spread:0,shield:0,cow:0,inv:80
     });
   }
@@ -340,16 +451,25 @@
   }
 
   function spawnEnemy(){
+    const cfg = modeCfg();
     const typeRoll = Math.random();
     let e;
     const label = ENEMY_LABELS[irand(0,ENEMY_LABELS.length-1)];
-    if(typeRoll < .58){
+    const bugCut = cfg.hard ? .46 : .58;
+    const outageCut = cfg.hard ? .76 : .84;
+    if(typeRoll < bugCut){
       e = {type:"bug", x:W+40, y:rand(60,H-70), r:24, hp:18+state.level*5, maxHp:18+state.level*5, speed:rand(1.7,2.8)+state.level*.12, label, phase:rand(0,99), value:80};
-    } else if(typeRoll < .84){
+    } else if(typeRoll < outageCut){
       e = {type:"outage", x:W+46, y:rand(70,H-80), r:30, hp:40+state.level*8, maxHp:40+state.level*8, speed:rand(1.0,1.9)+state.level*.08, label:"障害", phase:rand(0,99), value:150};
     } else {
       e = {type:"spec", x:W+50, y:rand(65,H-75), r:26, hp:28+state.level*7, maxHp:28+state.level*7, speed:rand(1.2,2.2)+state.level*.1, label:"仕様改版", phase:rand(0,99), value:120, shootCd:irand(80,150)};
     }
+    e.hp = Math.round(e.hp * cfg.enemyHp);
+    e.maxHp = e.hp;
+    e.speed *= cfg.enemySpeed;
+    e.value = Math.round(e.value * cfg.scoreMul);
+    if(e.shootCd) e.shootCd = Math.max(35, Math.round(e.shootCd * cfg.shootCdMul));
+    if(cfg.hard && chance(.18)) e.label = ["緊急障害","再現待ち","謎エラー","手戻り"][irand(0,3)];
     state.enemies.push(e);
   }
 
@@ -372,17 +492,19 @@
   }
 
   function spawnBoss(){
+    const cfg = modeCfg();
+    const hp = Math.round((520 + state.level*95) * cfg.bossHp);
     state.boss = {
       type:"boss",
       x:W+120,y:H/2,r:74,
-      hp:520 + state.level*95,
-      maxHp:520 + state.level*95,
-      speed:1.2,
+      hp,
+      maxHp:hp,
+      speed:1.2 * cfg.bossSpeed,
       phase:0,
-      shootCd:50,
-      label:"巨大レガシー障害"
+      shootCd:cfg.hard ? 34 : 50,
+      label:cfg.hard ? "巨大レガシー障害 HARD" : "巨大レガシー障害"
     };
-    state.message="巨大レガシー障害が出現！";
+    state.message = cfg.hard ? "巨大レガシー障害HARDが出現！" : "巨大レガシー障害が出現！";
     state.messageTimer=130;
   }
 
@@ -410,9 +532,15 @@
   }
 
   function enemyShoot(e){
+    const cfg = modeCfg();
     const dx = player.x - e.x, dy = player.y - e.y;
     const a = Math.atan2(dy,dx);
-    state.enemyBullets.push({x:e.x-18,y:e.y,vx:4.2*Math.cos(a),vy:4.2*Math.sin(a),r:8,life:150,label:"障害"});
+    const speed = 4.2 * cfg.enemyBulletSpeed;
+    state.enemyBullets.push({x:e.x-18,y:e.y,vx:speed*Math.cos(a),vy:speed*Math.sin(a),r:8,life:150,label:"障害"});
+    if(cfg.hard && chance(.45)){
+      const a2 = a + rand(-.22,.22);
+      state.enemyBullets.push({x:e.x-18,y:e.y+rand(-8,8),vx:speed*Math.cos(a2),vy:speed*Math.sin(a2),r:7,life:150,label:"障害"});
+    }
   }
 
   function damagePlayer(amount){
@@ -494,7 +622,7 @@
     if(!state.boss) return;
     state.boss.hp -= dmg;
     if(state.boss.hp<=0){
-      state.score += 3000;
+      state.score += Math.round(3000 * modeCfg().scoreMul);
       addFloat(state.boss.x,state.boss.y-50,"巨大障害を撃破！ +3000","#d62094");
       addParticles(state.boss.x,state.boss.y,70,"#ff66d8","✨");
       state.boss=null;
@@ -510,19 +638,21 @@
     state.over=true;
     state.message="ゲームオーバー：検証期間を確保して再挑戦！";
     state.messageTimer=999;
-    if(state.score>state.best){
+    const cfg = modeCfg();
+    if(state.score>bestForMode(state.mode)){
       state.best=state.score;
-      localStorage.setItem("hiyoko_shooter_best", String(state.best));
-      bestBadge.textContent = "BEST " + state.best;
+      localStorage.setItem(cfg.bestKey, String(state.best));
+      updateBestBadge();
     }
   }
 
   function update(){
     if(!state.running || state.paused) return;
     state.t++;
-    state.scroll += 2.2 + state.level*.18;
+    const cfg = modeCfg();
+    state.scroll += (2.2 + state.level*.18) * cfg.scrollMul;
     state.shake = Math.max(0,state.shake-.65);
-    state.level = Math.max(state.level, Math.floor(state.score/2600)+1);
+    state.level = Math.max(state.level, Math.floor(state.score/(cfg.hard ? 2300 : 2600))+1);
 
     if(state.comboTimer>0) state.comboTimer--; else state.combo=0;
     if(player.fireCd>0) player.fireCd--;
@@ -545,10 +675,10 @@
 
     if(state.keys[" "] || state.keys["Spacebar"] || state.mouseFire || touchFire) shoot();
 
-    const enemyInterval = Math.max(24, 88 - state.level*6);
+    const enemyInterval = Math.max(cfg.enemyMinInterval, Math.round((88 - state.level*6) * cfg.enemyIntervalMul));
     if(state.t % enemyInterval === 0 && !state.boss) spawnEnemy();
-    if(state.t % 440 === 80) spawnItem();
-    if(state.t % 980 === 0 && !state.boss) spawnBoss();
+    if(state.t % cfg.itemInterval === 80) spawnItem();
+    if(state.t % cfg.bossInterval === 0 && !state.boss) spawnBoss();
 
     for(let i=state.bullets.length-1;i>=0;i--){
       const b=state.bullets[i];
@@ -578,7 +708,7 @@
       b.x+=b.vx; b.y+=b.vy; b.life--;
       if(dist(b.x,b.y,player.x,player.y)<b.r+player.r){
         state.enemyBullets.splice(i,1);
-        damagePlayer(12);
+        damagePlayer(Math.round(12 * cfg.damageMul));
         continue;
       }
       if(b.x<-30||b.y<-30||b.y>H+30||b.life<=0) state.enemyBullets.splice(i,1);
@@ -591,14 +721,14 @@
       e.y += Math.sin(e.phase)*0.9;
       if(e.type==="spec"){
         e.shootCd--;
-        if(e.shootCd<=0){ enemyShoot(e); e.shootCd=irand(100,165); }
+        if(e.shootCd<=0){ enemyShoot(e); e.shootCd=Math.max(38, Math.round(irand(100,165) * cfg.shootCdMul)); }
       }
       if(dist(e.x,e.y,player.x,player.y)<e.r+player.r){
-        damagePlayer(e.type==="outage"?24:16);
+        damagePlayer(Math.round((e.type==="outage"?24:16) * cfg.damageMul));
         killEnemy(e,i);
         continue;
       }
-      if(e.x<-70){ state.enemies.splice(i,1); damagePlayer(8); }
+      if(e.x<-70){ state.enemies.splice(i,1); damagePlayer(Math.round(8 * cfg.damageMul)); }
     }
 
     if(state.boss){
@@ -609,11 +739,14 @@
       b.shootCd--;
       if(b.shootCd<=0){
         for(let k=-1;k<=1;k++){
-          state.enemyBullets.push({x:b.x-55,y:b.y+k*30,vx:-4.5,vy:k*.85,r:9,life:180,label:"障害"});
+          state.enemyBullets.push({x:b.x-55,y:b.y+k*30,vx:-4.5*cfg.enemyBulletSpeed,vy:k*.85,r:9,life:180,label:"障害"});
         }
-        b.shootCd=Math.max(28,62-state.level*2);
+        if(cfg.hard && chance(.55)){
+          state.enemyBullets.push({x:b.x-55,y:b.y+rand(-42,42),vx:-5.2*cfg.enemyBulletSpeed,vy:rand(-1.4,1.4),r:7,life:180,label:"障害"});
+        }
+        b.shootCd=Math.max(cfg.hard ? 20 : 28, Math.round((62-state.level*2) * cfg.shootCdMul));
       }
-      if(dist(b.x,b.y,player.x,player.y)<b.r+player.r) damagePlayer(30);
+      if(dist(b.x,b.y,player.x,player.y)<b.r+player.r) damagePlayer(Math.round(30 * cfg.damageMul));
     }
 
     for(let i=state.items.length-1;i>=0;i--){
@@ -655,15 +788,22 @@
   }
 
   function drawBackground(){
+    const isHard = visualMode() === "hard";
     const g=ctx.createLinearGradient(0,0,W,H);
-    g.addColorStop(0,"#dff8ff");
-    g.addColorStop(.48,"#f4f0ff");
-    g.addColorStop(1,"#ffe9fb");
+    if(isHard){
+      g.addColorStop(0,"#241638");
+      g.addColorStop(.48,"#3d2358");
+      g.addColorStop(1,"#6d254f");
+    }else{
+      g.addColorStop(0,"#dff8ff");
+      g.addColorStop(.48,"#f4f0ff");
+      g.addColorStop(1,"#ffe9fb");
+    }
     ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
 
     ctx.save();
-    ctx.globalAlpha=.34;
-    ctx.strokeStyle="#ffffff";
+    ctx.globalAlpha=isHard ? .30 : .34;
+    ctx.strokeStyle=isHard ? "rgba(255,120,180,.58)" : "#ffffff";
     ctx.lineWidth=2;
     const offset = -(state.scroll%80);
     for(let x=offset;x<W+80;x+=80){
@@ -674,12 +814,29 @@
     }
     ctx.restore();
 
+    if(isHard){
+      ctx.save();
+      ctx.globalAlpha=.12 + .04*Math.sin(state.t*.06);
+      ctx.fillStyle="#ff4d68";
+      for(let x=-120-(state.scroll%220); x<W+240; x+=220){
+        ctx.beginPath();
+        ctx.moveTo(x,0); ctx.lineTo(x+70,0); ctx.lineTo(x+250,H); ctx.lineTo(x+180,H);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.globalAlpha=.22;
+      ctx.fillStyle="#fff";
+      ctx.font="900 28px sans-serif";
+      ctx.textAlign="center";
+      ctx.fillText("HARD MODE", W-150, H-36);
+      ctx.restore();
+    }
+
     for(let i=0;i<8;i++){
       const x=(W - ((state.scroll*(.35+i*.06)+i*170)% (W+220)))+80;
       const y=50+(i*57)%250;
       ctx.save();
-      ctx.globalAlpha=.58;
-      ctx.fillStyle="#fff";
+      ctx.globalAlpha=isHard ? .22 : .58;
+      ctx.fillStyle=isHard ? "#ffd1ea" : "#fff";
       ctx.beginPath();
       ctx.ellipse(x,y,34,17,0,0,Math.PI*2);
       ctx.ellipse(x+25,y+2,26,14,0,0,Math.PI*2);
@@ -689,12 +846,12 @@
     }
 
     ctx.save();
-    ctx.fillStyle="rgba(255,255,255,.45)";
+    ctx.fillStyle=isHard ? "rgba(255,210,235,.36)" : "rgba(255,255,255,.45)";
     for(let i=0;i<28;i++){
       const x=(W - ((state.scroll*(1.1+i*.02)+i*61)% (W+60)));
       const y=(i*37 + Math.sin(state.t*.02+i)*20)%H;
       ctx.font=(12+i%4*4)+"px serif";
-      ctx.fillText(["☁","✦","◇","＋","✧"][i%5],x,y);
+      ctx.fillText(isHard ? ["⚠","✦","◇","＋","✧"][i%5] : ["☁","✦","◇","＋","✧"][i%5],x,y);
     }
     ctx.restore();
   }
@@ -915,12 +1072,17 @@
   function drawUI(){
     ctx.save();
     ctx.fillStyle="rgba(255,255,255,.72)";
-    roundedRect(16,14,320,88,18); ctx.fill();
+    roundedRect(16,14,366,98,18); ctx.fill();
     ctx.fillStyle="#3a2554";
     ctx.font="900 20px sans-serif";
     ctx.fillText(`SCORE ${state.score}`,32,42);
+    ctx.fillStyle = modeCfg().hard ? "#d62094" : "#7b2cff";
+    ctx.font="900 15px sans-serif";
+    ctx.fillText(`MODE ${modeCfg().label}`,250,42);
+    ctx.fillStyle="#3a2554";
     ctx.font="bold 14px sans-serif";
     ctx.fillText(`PHASE ${state.level}   POWER ${player.power}`,32,67);
+    ctx.fillText(`BEST ${bestForMode(state.mode)}`,250,67);
 
     ctx.fillStyle="rgba(54,34,79,.16)";
     roundedRect(32,78,180,12,6); ctx.fill();
@@ -988,9 +1150,11 @@
     ctx.fillText("バグ・障害・仕様改版を倒しながら、システム標準化ロードを突き進もう！",480,218);
     ctx.fillStyle="#7b2cff";
     ctx.fillText("流行語アイテムを集めると強化。食べ物アイテムはだいたい正義。",480,252);
-    ctx.fillStyle="#d62094";
+    ctx.fillStyle = selectedMode === "hard" ? "#d62094" : "#2c80d8";
     ctx.font="900 22px sans-serif";
-    ctx.fillText("PC: SPACE / スマホ: 画面左ドラッグ＋右タップで開始",480,317);
+    ctx.fillText(`選択中：${MODES[selectedMode].labelJa}モード`,480,302);
+    ctx.font="900 18px sans-serif";
+    ctx.fillText("PC: SPACE / スマホ: 画面左ドラッグ＋右タップで開始",480,332);
     ctx.textAlign="start";
     ctx.restore();
   }
@@ -1068,6 +1232,8 @@
   });
   window.addEventListener("keyup", e=>{state.keys[e.key]=false;});
 
+  normalBtn.addEventListener("click", ()=>setMode("normal"));
+  hardBtn.addEventListener("click", ()=>setMode("hard"));
   startBtn.addEventListener("click", reset);
   pauseBtn.addEventListener("click", ()=>{
     if(!state.running) return;
