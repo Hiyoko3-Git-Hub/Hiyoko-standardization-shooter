@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <title>ひよこ標準化シューティング</title>
-<!-- mobile-controls-separated v3 / public-safe-wording v4 / hard-mode v5 / phase18-final-boss v6 / final-boss-name-heal-balance v7 -->
+<!-- mobile-controls-separated v3 / public-safe-wording v4 / hard-mode v5 / phase18-final-boss v6 / final-boss-name-heal-balance v7 / move-button-only v8 -->
 <style>
   :root{
     --ink:#36224f;
@@ -228,7 +228,7 @@
 
     <div class="hud">
       <div class="help">
-        操作：矢印/WASDで移動、Spaceでショット。スマホは下の操作パネル、または画面左ドラッグ＋右タップ。<br>
+        操作：矢印/WASDで移動、Spaceでショット。スマホは下のMOVEで移動、右下の●または画面右側タップでショット。<br>
         流行語アイテム・アジフライ・ババロアプリン・モダン焼き・牛丼・牛さんを取ると強化！
       </div>
       <div class="btns">
@@ -1208,7 +1208,7 @@
     ctx.font="900 22px sans-serif";
     ctx.fillText(`選択中：${MODES[selectedMode].labelJa}モード`,480,302);
     ctx.font="900 18px sans-serif";
-    ctx.fillText("PC: SPACE / スマホ: 画面左ドラッグ＋右タップで開始",480,332);
+    ctx.fillText("PC: SPACE / スマホ: 下のMOVE＋右タップで開始",480,332);
     ctx.textAlign="start";
     ctx.restore();
   }
@@ -1297,11 +1297,9 @@
 
   let touchAxis={x:0,y:0}, touchFire=false;
 
-  // iPhone対策：
-  // 左下スティックが画面下のテキストやSafari UIと干渉しても遊べるように、
-  // canvasの左半分をドラッグすると移動、右半分をタップ/長押しするとショットにしています。
-  let canvasMovePointerId = null;
-  let canvasMoveStart = {x:0, y:0};
+  // スマホ操作：
+  // 移動は下の MOVE ボタンのみ。
+  // ショットは右下ボタン、または canvas 右側のタップ/長押しです。
   const canvasFirePointers = new Set();
 
   function canvasPoint(e){
@@ -1319,11 +1317,7 @@
     if(e.pointerType === "touch" || e.pointerType === "pen"){
       e.preventDefault();
       const p = canvasPoint(e);
-      if(p.x < W * 0.55){
-        canvasMovePointerId = e.pointerId;
-        canvasMoveStart = {x:e.clientX, y:e.clientY};
-        touchAxis = {x:0, y:0};
-      }else{
+      if(p.x >= W * 0.55){
         canvasFirePointers.add(e.pointerId);
         touchFire = true;
       }
@@ -1332,22 +1326,7 @@
     }
   }, {passive:false});
 
-  canvas.addEventListener("pointermove", e=>{
-    if(e.pointerId === canvasMovePointerId){
-      e.preventDefault();
-      const maxDrag = 52;
-      touchAxis = {
-        x:clamp((e.clientX-canvasMoveStart.x)/maxDrag, -1, 1),
-        y:clamp((e.clientY-canvasMoveStart.y)/maxDrag, -1, 1)
-      };
-    }
-  }, {passive:false});
-
   function clearCanvasPointer(e){
-    if(e.pointerId === canvasMovePointerId){
-      canvasMovePointerId = null;
-      touchAxis = {x:0, y:0};
-    }
     if(canvasFirePointers.delete(e.pointerId)){
       touchFire = canvasFirePointers.size > 0;
     }
