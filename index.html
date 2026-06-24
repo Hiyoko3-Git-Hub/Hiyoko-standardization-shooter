@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <title>ひよこ標準化シューティング</title>
-<!-- mobile-controls-separated v3 / public-safe-wording v4 / hard-mode v5 / phase18-final-boss v6 -->
+<!-- mobile-controls-separated v3 / public-safe-wording v4 / hard-mode v5 / phase18-final-boss v6 / final-boss-name-heal-balance v7 -->
 <style>
   :root{
     --ink:#36224f;
@@ -509,11 +509,11 @@
       speed:(final ? 1.38 : 1.2) * cfg.bossSpeed,
       phase:0,
       shootCd:final ? (cfg.hard ? 22 : 30) : (cfg.hard ? 34 : 50),
-      label:final ? "最終大ボス：標準化ラスボス" : (cfg.hard ? "巨大レガシー障害 HARD" : "巨大レガシー障害")
+      label:final ? "稼働延期の番人" : (cfg.hard ? "巨大レガシー障害 HARD" : "巨大レガシー障害")
     };
     if(final){
       state.finalBossSpawned = true;
-      state.message = "PHASE 18：最終大ボスが出現！倒せばゲームクリア！";
+      state.message = "PHASE 18：稼働延期の番人が出現！倒せばゲームクリア！";
     }else{
       state.message = cfg.hard ? "巨大レガシー障害HARDが出現！" : "巨大レガシー障害が出現！";
     }
@@ -579,7 +579,7 @@
     let msg = "";
     switch(it.effect){
       case "heal":
-        player.hp = clamp(player.hp+26,0,player.maxHp);
+        player.hp = clamp(player.hp+36,0,player.maxHp);
         msg = "HP回復！";
         break;
       case "shield":
@@ -1040,9 +1040,9 @@
     ctx.fillStyle="#fff";
     ctx.font="bold 22px sans-serif";
     ctx.textAlign="center"; ctx.textBaseline="middle";
-    ctx.fillText(b.final ? "FINAL" : "LEGACY",0,-8);
+    ctx.fillText(b.final ? "延期" : "LEGACY",0,-8);
     ctx.font="bold 18px sans-serif";
-    ctx.fillText(b.final ? "大ボス" : "障害",0,18);
+    ctx.fillText(b.final ? "番人" : "障害",0,18);
 
     ctx.fillStyle="rgba(255,255,255,.86)";
     roundedRect(-100,b.r+14,200,24,12); ctx.fill();
@@ -1060,7 +1060,7 @@
     ctx.fillStyle="#3a2554";
     ctx.font="bold 13px sans-serif";
     ctx.textAlign="center"; ctx.textBaseline="middle";
-    ctx.fillText(b.final ? "PHASE 18 最終大ボス HP" : "巨大レガシー障害 HP",480,27);
+    ctx.fillText(b.final ? "PHASE 18 稼働延期の番人 HP" : "巨大レガシー障害 HP",480,27);
     ctx.restore();
   }
 
@@ -1203,7 +1203,7 @@
     ctx.font="bold 18px sans-serif";
     ctx.fillText("バグ・障害・仕様改版を倒しながら、システム標準化ロードを突き進もう！",480,218);
     ctx.fillStyle="#7b2cff";
-    ctx.fillText("流行語アイテムを集めると強化。PHASE18の最終大ボスを倒せばクリア！",480,252);
+    ctx.fillText("流行語アイテムを集めると強化。PHASE18の「稼働延期の番人」を倒せばクリア！",480,252);
     ctx.fillStyle = selectedMode === "hard" ? "#d62094" : "#2c80d8";
     ctx.font="900 22px sans-serif";
     ctx.fillText(`選択中：${MODES[selectedMode].labelJa}モード`,480,302);
