@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <title>ひよこ標準化シューティング</title>
-<!-- mobile-controls-separated v3 / public-safe-wording v4 / hard-mode v5 -->
+<!-- mobile-controls-separated v3 / public-safe-wording v4 / hard-mode v5 / phase18-final-boss v6 -->
 <style>
   :root{
     --ink:#36224f;
@@ -338,7 +338,7 @@
     selectedMode = mode;
     updateModeButtons();
     updateBestBadge();
-    if(!state.running || state.over){
+    if(!state.running || state.over || state.clear){
       state.mode = selectedMode;
       state.best = bestForMode(selectedMode);
       state.message = mode === "hard" ? "ハードモード：障害多め、視界も少し不穏です！" : "ノーマルモード：標準化、前へ進みます！";
@@ -367,6 +367,8 @@
     running:false,
     paused:false,
     over:false,
+    clear:false,
+    finalBossSpawned:false,
     t:0,
     score:0,
     level:1,
@@ -420,6 +422,8 @@
     state.running=true;
     state.paused=false;
     state.over=false;
+    state.clear=false;
+    state.finalBossSpawned=false;
     pauseBtn.textContent="一時停止";
     state.t=0; state.score=0; state.level=1; state.scroll=0; state.shake=0;
     state.message = cfg.hard ? "ハードモード開始：バグも障害も強気です！" : "標準化、前へ進みます！";
@@ -491,21 +495,29 @@
     });
   }
 
-  function spawnBoss(){
+  function spawnBoss(final=false){
     const cfg = modeCfg();
-    const hp = Math.round((520 + state.level*95) * cfg.bossHp);
+    const hp = final
+      ? Math.round((2800 + state.level*120) * cfg.bossHp)
+      : Math.round((520 + state.level*95) * cfg.bossHp);
     state.boss = {
       type:"boss",
-      x:W+120,y:H/2,r:74,
+      final,
+      x:W+120,y:H/2,r:final ? 94 : 74,
       hp,
       maxHp:hp,
-      speed:1.2 * cfg.bossSpeed,
+      speed:(final ? 1.38 : 1.2) * cfg.bossSpeed,
       phase:0,
-      shootCd:cfg.hard ? 34 : 50,
-      label:cfg.hard ? "巨大レガシー障害 HARD" : "巨大レガシー障害"
+      shootCd:final ? (cfg.hard ? 22 : 30) : (cfg.hard ? 34 : 50),
+      label:final ? "最終大ボス：標準化ラスボス" : (cfg.hard ? "巨大レガシー障害 HARD" : "巨大レガシー障害")
     };
-    state.message = cfg.hard ? "巨大レガシー障害HARDが出現！" : "巨大レガシー障害が出現！";
-    state.messageTimer=130;
+    if(final){
+      state.finalBossSpawned = true;
+      state.message = "PHASE 18：最終大ボスが出現！倒せばゲームクリア！";
+    }else{
+      state.message = cfg.hard ? "巨大レガシー障害HARDが出現！" : "巨大レガシー障害が出現！";
+    }
+    state.messageTimer=170;
   }
 
   function shoot(){
@@ -622,22 +634,28 @@
     if(!state.boss) return;
     state.boss.hp -= dmg;
     if(state.boss.hp<=0){
+      const defeatedBoss = state.boss;
+      if(defeatedBoss.final){
+        const clearBonus = Math.round(10000 * modeCfg().scoreMul);
+        state.score += clearBonus;
+        addFloat(defeatedBoss.x,defeatedBoss.y-60,`最終大ボス撃破！ +${clearBonus}`,"#ffcf32");
+        addParticles(defeatedBoss.x,defeatedBoss.y,120,"#ffcf32","🎉");
+        state.boss=null;
+        gameClear();
+        return;
+      }
       state.score += Math.round(3000 * modeCfg().scoreMul);
-      addFloat(state.boss.x,state.boss.y-50,"巨大障害を撃破！ +3000","#d62094");
-      addParticles(state.boss.x,state.boss.y,70,"#ff66d8","✨");
+      addFloat(defeatedBoss.x,defeatedBoss.y-50,"巨大障害を撃破！ +3000","#d62094");
+      addParticles(defeatedBoss.x,defeatedBoss.y,70,"#ff66d8","✨");
       state.boss=null;
-      state.level++;
+      state.level=Math.min(18, state.level+1);
       state.message=`フェーズ ${state.level} へ！次の標準化へ進みます`;
       state.messageTimer=150;
       for(let i=0;i<3;i++) spawnItem(true);
     }
   }
 
-  function gameOver(){
-    state.running=false;
-    state.over=true;
-    state.message="ゲームオーバー：検証期間を確保して再挑戦！";
-    state.messageTimer=999;
+  function saveBestScore(){
     const cfg = modeCfg();
     if(state.score>bestForMode(state.mode)){
       state.best=state.score;
@@ -646,13 +664,33 @@
     }
   }
 
+  function gameClear(){
+    state.running=false;
+    state.paused=false;
+    state.over=false;
+    state.clear=true;
+    pauseBtn.textContent="一時停止";
+    state.message="ゲームクリア！標準化ロード完走です！";
+    state.messageTimer=999;
+    saveBestScore();
+  }
+
+  function gameOver(){
+    state.running=false;
+    state.over=true;
+    state.clear=false;
+    state.message="ゲームオーバー：検証期間を確保して再挑戦！";
+    state.messageTimer=999;
+    saveBestScore();
+  }
+
   function update(){
     if(!state.running || state.paused) return;
     state.t++;
     const cfg = modeCfg();
     state.scroll += (2.2 + state.level*.18) * cfg.scrollMul;
     state.shake = Math.max(0,state.shake-.65);
-    state.level = Math.max(state.level, Math.floor(state.score/(cfg.hard ? 2300 : 2600))+1);
+    state.level = Math.min(18, Math.max(state.level, Math.floor(state.score/(cfg.hard ? 2300 : 2600))+1));
 
     if(state.comboTimer>0) state.comboTimer--; else state.combo=0;
     if(player.fireCd>0) player.fireCd--;
@@ -676,9 +714,12 @@
     if(state.keys[" "] || state.keys["Spacebar"] || state.mouseFire || touchFire) shoot();
 
     const enemyInterval = Math.max(cfg.enemyMinInterval, Math.round((88 - state.level*6) * cfg.enemyIntervalMul));
+    if(state.level >= 18 && !state.boss && !state.finalBossSpawned){
+      spawnBoss(true);
+    }
     if(state.t % enemyInterval === 0 && !state.boss) spawnEnemy();
     if(state.t % cfg.itemInterval === 80) spawnItem();
-    if(state.t % cfg.bossInterval === 0 && !state.boss) spawnBoss();
+    if(state.t % cfg.bossInterval === 0 && !state.boss && state.level < 18) spawnBoss(false);
 
     for(let i=state.bullets.length-1;i>=0;i--){
       const b=state.bullets[i];
@@ -733,20 +774,30 @@
 
     if(state.boss){
       const b=state.boss;
-      b.phase+=0.025;
-      if(b.x>W-135) b.x-=b.speed;
-      b.y = H/2 + Math.sin(b.phase*2.1)*125;
+      b.phase+= b.final ? 0.031 : 0.025;
+      if(b.x>W-(b.final ? 165 : 135)) b.x-=b.speed;
+      b.y = H/2 + Math.sin(b.phase*2.1)*(b.final ? 155 : 125);
       b.shootCd--;
       if(b.shootCd<=0){
         for(let k=-1;k<=1;k++){
-          state.enemyBullets.push({x:b.x-55,y:b.y+k*30,vx:-4.5*cfg.enemyBulletSpeed,vy:k*.85,r:9,life:180,label:"障害"});
+          state.enemyBullets.push({x:b.x-55,y:b.y+k*(b.final?38:30),vx:-4.5*cfg.enemyBulletSpeed*(b.final?1.12:1),vy:k*(b.final?1.08:.85),r:b.final?10:9,life:190,label:"障害"});
+        }
+        if(b.final){
+          const dx = player.x - b.x, dy = player.y - b.y;
+          const a = Math.atan2(dy,dx);
+          const speed = (cfg.hard ? 6.2 : 5.4) * cfg.enemyBulletSpeed;
+          for(const offset of [-.28,.28]){
+            state.enemyBullets.push({x:b.x-62,y:b.y+rand(-28,28),vx:speed*Math.cos(a+offset),vy:speed*Math.sin(a+offset),r:8,life:190,label:"最終"});
+          }
         }
         if(cfg.hard && chance(.55)){
           state.enemyBullets.push({x:b.x-55,y:b.y+rand(-42,42),vx:-5.2*cfg.enemyBulletSpeed,vy:rand(-1.4,1.4),r:7,life:180,label:"障害"});
         }
-        b.shootCd=Math.max(cfg.hard ? 20 : 28, Math.round((62-state.level*2) * cfg.shootCdMul));
+        b.shootCd = b.final
+          ? Math.max(cfg.hard ? 14 : 20, Math.round((42-state.level) * cfg.shootCdMul))
+          : Math.max(cfg.hard ? 20 : 28, Math.round((62-state.level*2) * cfg.shootCdMul));
       }
-      if(dist(b.x,b.y,player.x,player.y)<b.r+player.r) damagePlayer(Math.round(30 * cfg.damageMul));
+      if(dist(b.x,b.y,player.x,player.y)<b.r+player.r) damagePlayer(Math.round((b.final?42:30) * cfg.damageMul));
     }
 
     for(let i=state.items.length-1;i>=0;i--){
@@ -972,15 +1023,15 @@
     ctx.translate(b.x,b.y);
     const hpPct=clamp(b.hp/b.maxHp,0,1);
 
-    ctx.fillStyle="#5a286f";
-    ctx.strokeStyle="#2f153d";
+    ctx.fillStyle=b.final ? "#8a1b4f" : "#5a286f";
+    ctx.strokeStyle=b.final ? "#ffcf32" : "#2f153d";
     ctx.lineWidth=5;
     ctx.beginPath();
     ctx.ellipse(0,0,b.r*1.08,b.r*.82,0,0,Math.PI*2);
     ctx.fill(); ctx.stroke();
 
-    ctx.fillStyle="#ff66d8";
-    for(let i=0;i<10;i++){
+    ctx.fillStyle=b.final ? "#ffcf32" : "#ff66d8";
+    for(let i=0;i<(b.final?16:10);i++){
       const a=i/10*Math.PI*2+state.t*.01;
       ctx.beginPath();
       ctx.arc(Math.cos(a)*b.r*.95,Math.sin(a)*b.r*.75,10,0,Math.PI*2);
@@ -989,12 +1040,12 @@
     ctx.fillStyle="#fff";
     ctx.font="bold 22px sans-serif";
     ctx.textAlign="center"; ctx.textBaseline="middle";
-    ctx.fillText("LEGACY",0,-8);
+    ctx.fillText(b.final ? "FINAL" : "LEGACY",0,-8);
     ctx.font="bold 18px sans-serif";
-    ctx.fillText("障害",0,18);
+    ctx.fillText(b.final ? "大ボス" : "障害",0,18);
 
     ctx.fillStyle="rgba(255,255,255,.86)";
-    roundedRect(-82,b.r+14,164,24,12); ctx.fill();
+    roundedRect(-100,b.r+14,200,24,12); ctx.fill();
     ctx.fillStyle="#3a2554";
     ctx.font="bold 15px sans-serif";
     ctx.fillText(b.label,0,b.r+26);
@@ -1009,7 +1060,7 @@
     ctx.fillStyle="#3a2554";
     ctx.font="bold 13px sans-serif";
     ctx.textAlign="center"; ctx.textBaseline="middle";
-    ctx.fillText("巨大レガシー障害 HP",480,27);
+    ctx.fillText(b.final ? "PHASE 18 最終大ボス HP" : "巨大レガシー障害 HP",480,27);
     ctx.restore();
   }
 
@@ -1123,7 +1174,7 @@
       ctx.textAlign="start"; ctx.textBaseline="alphabetic";
     }
 
-    if(!state.running && !state.over){
+    if(!state.running && !state.over && !state.clear){
       drawTitle();
     }
     if(state.paused){
@@ -1131,6 +1182,9 @@
     }
     if(state.over){
       overlay("GAME OVER", `SCORE ${state.score} / BEST ${state.best}　スタートで再挑戦`);
+    }
+    if(state.clear){
+      overlay("GAME CLEAR!", `SCORE ${state.score} / ${modeCfg().label} BEST ${bestForMode(state.mode)}　スタートで再挑戦`);
     }
     ctx.restore();
   }
@@ -1149,7 +1203,7 @@
     ctx.font="bold 18px sans-serif";
     ctx.fillText("バグ・障害・仕様改版を倒しながら、システム標準化ロードを突き進もう！",480,218);
     ctx.fillStyle="#7b2cff";
-    ctx.fillText("流行語アイテムを集めると強化。食べ物アイテムはだいたい正義。",480,252);
+    ctx.fillText("流行語アイテムを集めると強化。PHASE18の最終大ボスを倒せばクリア！",480,252);
     ctx.fillStyle = selectedMode === "hard" ? "#d62094" : "#2c80d8";
     ctx.font="900 22px sans-serif";
     ctx.fillText(`選択中：${MODES[selectedMode].labelJa}モード`,480,302);
@@ -1164,7 +1218,7 @@
     ctx.fillStyle="rgba(36,22,54,.46)";
     ctx.fillRect(0,0,W,H);
     ctx.fillStyle="rgba(255,255,255,.9)";
-    roundedRect(230,190,500,150,28); ctx.fill();
+    roundedRect(190,190,580,150,28); ctx.fill();
     ctx.textAlign="center";
     ctx.fillStyle="#3a2554";
     ctx.font="900 42px sans-serif";
